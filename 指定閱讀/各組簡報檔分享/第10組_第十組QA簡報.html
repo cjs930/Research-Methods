@@ -1,0 +1,803 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>時大音樂提問回覆</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a stage that shows one group's question at a time; a group tab bar on top works like a record's track list */
+:root {
+  --bg: #f3f5f4;
+  --surface: #ffffff;
+  --ink: #16232a;
+  --muted: #5a6a70;
+  --line: #d5dddb;
+  --teal: #0f5563;
+  --teal-soft: #e1eeee;
+  --amber: #c9781a;
+  --amber-soft: #fbefdf;
+  --danger: #b3412f;
+  --font-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1719; --surface: #172327; --ink: #e6eeee; --muted: #9aabae; --line: #2a3a3e;
+    --teal: #6fc2cf; --teal-soft: #1b3439; --amber: #f0a64a; --amber-soft: #36291a; --danger: #ef8a78;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1719; --surface: #172327; --ink: #e6eeee; --muted: #9aabae; --line: #2a3a3e;
+  --teal: #6fc2cf; --teal-soft: #1b3439; --amber: #f0a64a; --amber-soft: #36291a; --danger: #ef8a78;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+/* .qa uses display:flex, which would override the browser's default [hidden] rule when the file is opened directly in Chrome/Edge */
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 17px; line-height: 1.75;
+}
+.wrap {
+  max-width: 1120px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  display: flex; flex-direction: column; gap: 24px;
+}
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.35; }
+p { margin: 0; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+
+/* header */
+header { display: flex; flex-direction: column; gap: 10px; }
+.eyebrow { font-size: 13px; color: var(--teal); letter-spacing: .12em; font-weight: 700; }
+h1 { font-size: clamp(28px, 4.4vw, 44px); font-weight: 900; }
+.sub { color: var(--muted); max-width: 62ch; }
+
+/* fact strip */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.fact { background: var(--surface); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fact .k { font-size: 12px; color: var(--muted); letter-spacing: .06em; }
+.fact .v { font-family: var(--font-mono); font-size: 20px; font-variant-numeric: tabular-nums; }
+.fact .v small { font-family: var(--font-body); font-size: 13px; color: var(--muted); margin-left: 4px; }
+
+/* tabs */
+nav.tabs { display: flex; flex-direction: column; gap: 12px; }
+.cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.cat { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-top: 8px; border-top: 2px solid var(--line); }
+.cat.on { border-top-color: var(--teal); }
+.catname { font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .06em; }
+.cat.on .catname { color: var(--teal); }
+.catbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.navctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.curcat { font-family: var(--font-display); font-weight: 600; font-size: 16px; color: var(--teal); }
+.tab {
+  font: inherit; font-size: 15px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  padding: 6px 14px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center;
+}
+.tab .n { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.tab[aria-selected="true"] { background: var(--teal); border-color: var(--teal); color: var(--bg); }
+.tab[aria-selected="true"] .n { color: var(--bg); opacity: .8; }
+.tab:focus-visible, .ctrl:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.spacer { flex: 1; }
+.ctrl { font: inherit; font-size: 14px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 6px 12px; border-radius: 8px; }
+.ctrl:hover, .tab:hover { border-color: var(--teal); }
+.pos { font-family: var(--font-mono); font-size: 13px; color: var(--muted); min-width: 3.5em; text-align: center; }
+
+/* stage */
+.qa { display: flex; flex-direction: column; gap: 22px; }
+.question {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 22px 24px; display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: start;
+}
+.qtag { font-family: var(--font-display); font-weight: 900; font-size: 22px; color: var(--teal); white-space: nowrap; line-height: 1.4; }
+.qtag span { display: block; font-family: var(--font-mono); font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .1em; }
+.question p { font-size: 18px; min-width: 0; }
+.answer-head { display: flex; flex-direction: column; gap: 6px; }
+.answer-head .label { font-size: 13px; letter-spacing: .12em; color: var(--amber); font-weight: 700; }
+.answer-head h2 { font-size: clamp(22px, 3vw, 30px); font-weight: 900; }
+.lead { color: var(--muted); max-width: 70ch; }
+
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card h3 { font-size: 19px; }
+.card .num { font-family: var(--font-mono); color: var(--amber); font-size: 13px; letter-spacing: .1em; }
+.card p, .card li { font-size: 15.5px; }
+.card .ev { font-size: 13.5px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; margin-top: auto; }
+ul.clean { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; }
+.note { background: var(--amber-soft); border-radius: 10px; padding: 14px 18px; font-size: 15.5px; }
+.note b { color: var(--amber); }
+.verdict { background: var(--teal-soft); border-radius: 10px; padding: 16px 20px; font-size: 16px; }
+.verdict b { color: var(--teal); }
+
+/* role map */
+.roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.role { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.role .who { font-weight: 700; }
+.role .r { font-family: var(--font-mono); font-size: 12px; color: var(--teal); letter-spacing: .06em; }
+.role .meet { font-size: 13.5px; color: var(--muted); }
+
+/* pairs table */
+.tblwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 15px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; letter-spacing: .08em; color: var(--muted); font-weight: 700; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.pick { color: var(--teal); font-weight: 700; white-space: nowrap; }
+
+/* chart */
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.chart h3 { font-size: 17px; }
+.bars { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px 14px; align-items: center; }
+.bars .lbl { font-size: 14px; color: var(--muted); text-align: right; }
+.track { position: relative; height: 26px; background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 33.333%); border-left: 1px solid var(--muted); }
+.bar { height: 100%; background: var(--teal); border-radius: 0 4px 4px 0; position: relative; }
+.bar.target { background: transparent; border: 2px dashed var(--amber); }
+.bar .val { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); font-family: var(--font-mono); font-size: 13px; white-space: nowrap; color: var(--ink); }
+.bar.target .val { left: auto; right: 8px; color: var(--amber); }
+.axis { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 12px; color: var(--muted); margin-left: calc(7.5em + 14px); }
+.cap { font-size: 13px; color: var(--muted); }
+
+/* triangle */
+.tri { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.tri svg { display: block; width: 100%; min-width: 520px; height: auto; }
+.tri .node { fill: var(--teal-soft); stroke: var(--teal); stroke-width: 1.5; }
+.tri .nt { fill: var(--teal); font-family: var(--font-body); font-weight: 700; font-size: 17px; }
+.tri .ns { fill: var(--muted); font-family: var(--font-body); font-size: 12.5px; }
+.tri .edge { stroke: var(--amber); stroke-width: 2; fill: none; }
+.tri .et { fill: var(--ink); font-family: var(--font-body); font-size: 13px; }
+.tri .center { fill: var(--amber); font-family: var(--font-display); font-weight: 900; font-size: 18px; }
+
+/* technical-debt quadrant */
+.quadwrap { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; gap: 8px 10px; }
+.quadwrap .yl { writing-mode: vertical-rl; font-size: 13px; color: var(--muted); letter-spacing: .1em; align-self: center; justify-self: center; }
+.quadwrap .xl { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; font-size: 13px; color: var(--muted); letter-spacing: .1em; text-align: center; }
+.quad { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.qcell { background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.qcell .qt { font-weight: 700; }
+.qcell p { font-size: 14.5px; color: var(--muted); }
+.qcell.hit { background: var(--teal-soft); }
+.qcell.hit2 { background: var(--amber-soft); }
+.qcell .pin { font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; color: var(--teal); }
+.qcell.hit2 .pin { color: var(--amber); }
+.equation { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+.equation .term { display: flex; flex-direction: column; min-width: 0; }
+.equation .term .v { font-family: var(--font-mono); font-size: 24px; font-variant-numeric: tabular-nums; }
+.equation .term .k { font-size: 13px; color: var(--muted); }
+.equation .op { font-family: var(--font-mono); font-size: 22px; color: var(--amber); }
+/* funnel steps */
+.funnel { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.step .s { font-weight: 700; font-size: 15px; }
+.chip { align-self: flex-start; font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+.chip.ux { background: var(--amber-soft); color: var(--amber); }
+.chip.ct { background: var(--teal-soft); color: var(--teal); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px; color: var(--muted); align-items: center; }
+@media (max-width: 820px) {
+  .funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+footer { color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
+.kbd { font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+
+@media (max-width: 820px) {
+  .grid3, .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .question { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .bars { grid-template-columns: 5.5em 1fr; }
+  .axis { margin-left: calc(5.5em + 14px); }
+  body { font-size: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .qa:not([hidden]) { animation: rise .28s ease-out; }
+  @keyframes rise { from { transform: translateY(6px); opacity: .6; } to { transform: none; opacity: 1; } }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">研究方法 · 第十組 · 各組提問回覆</div>
+    <h1>時大音樂：App 開發之路</h1>
+    <p class="sub">柴惠鈞、鄭仁偉、楊美玉（2022），《管理個案評論》13(2)，頁 43–70。共 11 組提問，依問題性質分成五類回覆。</p>
+  </header>
+
+  <section class="facts" aria-label="個案關鍵數字">
+    <div class="fact"><span class="k">App 1.0 上架</span><span class="v">2018/08</span></div>
+    <div class="fact"><span class="k">訂閱高峰</span><span class="v">500<small>人（11 月）</small></span></div>
+    <div class="fact"><span class="k">損益兩平目標</span><span class="v">6,000<small>人</small></span></div>
+    <div class="fact"><span class="k">沿用 YouTube</span><span class="v">62.5<small>萬元</small></span></div>
+    <div class="fact"><span class="k">改用私有雲端</span><span class="v">128.4<small>萬元</small></span></div>
+    <div class="fact"><span class="k">改版期限</span><span class="v">3<small>個月</small></span></div>
+  </section>
+
+  <nav class="tabs" aria-label="選擇組別">
+    <div class="cats" role="tablist">
+      <div class="cat"><span class="catname">一、商業模式與轉型策略</span><div class="catbtns">
+        <button class="tab" role="tab" id="t-g12" data-id="g12"><span class="n">Q1</span>第十二組</button>
+        <button class="tab" role="tab" id="t-g7" data-id="g7"><span class="n">Q2</span>第七組</button>
+      </div></div>
+      <div class="cat"><span class="catname">二、需求與成效驗證</span><div class="catbtns">
+        <button class="tab" role="tab" id="t-g8" data-id="g8"><span class="n">Q3</span>第八組</button>
+        <button class="tab" role="tab" id="t-g6" data-id="g6"><span class="n">Q4</span>第六組</button>
+      </div></div>
+      <div class="cat"><span class="catname">三、技術與成本決策</span><div class="catbtns">
+        <button class="tab" role="tab" id="t-g1" data-id="g1"><span class="n">Q5</span>第一組</button>
+        <button class="tab" role="tab" id="t-g5" data-id="g5"><span class="n">Q6</span>第五組</button>
+      </div></div>
+      <div class="cat"><span class="catname">四、開發方法與專案管理</span><div class="catbtns">
+        <button class="tab" role="tab" id="t-g2" data-id="g2"><span class="n">Q7</span>第二組</button>
+        <button class="tab" role="tab" id="t-g9" data-id="g9"><span class="n">Q8</span>第九組</button>
+        <button class="tab" role="tab" id="t-g3" data-id="g3"><span class="n">Q9</span>第三組</button>
+      </div></div>
+      <div class="cat"><span class="catname">五、研究設計與方法</span><div class="catbtns">
+        <button class="tab" role="tab" id="t-g4" data-id="g4"><span class="n">Q10</span>第四組</button>
+        <button class="tab" role="tab" id="t-g11" data-id="g11"><span class="n">Q11</span>第十一組</button>
+      </div></div>
+    </div>
+    <div class="navctrl">
+      <span class="curcat" id="curcat">一、商業模式與轉型策略</span>
+      <span class="spacer"></span>
+      <button class="ctrl" id="prev" aria-label="上一題">← 上一題</button>
+      <span class="pos" id="pos">1 / 11</span>
+      <button class="ctrl" id="next" aria-label="下一題">下一題 →</button>
+    </div>
+  </nav>
+
+  <!-- 第一組 -->
+  <section class="qa" id="g1" role="tabpanel" aria-labelledby="t-g1" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第一組</div>
+      <p>個案最後建議採用虛擬私有雲，但成本估算只列出開發、主機、維護與流量費用，沒有音樂授權、資訊安全、個資保護、金流及 App 平台抽成。把這些必要成本與風險一起納入後，虛擬私有雲是否仍是較好的選擇？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>兩案相比雲端仍較好，但做 App 的門檻變高了</h2>
+      <p class="lead">先把漏掉的成本分成兩類：兩案都要付的，和只有一案要付的。只有後者會影響哪個方案比較好。</p>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>漏列的成本或風險</th><th>私有雲端</th><th>YouTube</th><th>影響方案排序？</th></tr></thead>
+        <tbody>
+          <tr><td>App 商店抽成（訂閱約 15%–30%）</td><td>要付</td><td>要付</td><td>不影響，但拉高打平門檻</td></tr>
+          <tr><td>金流手續費（信用卡約 2%–3%）</td><td>要付</td><td>要付</td><td>不影響</td></tr>
+          <tr><td>會員與付費資料的個資保護</td><td>要做</td><td>要做</td><td>不影響</td></tr>
+          <tr><td>自製曲目以外的音樂授權</td><td>要付</td><td>要付</td><td>不影響</td></tr>
+          <tr><td>資安、加密、防下載保護（DRM）</td><td>自己保管影音與完整數據，需額外預算</td><td>較少</td><td class="pick">雲端成本較高</td></tr>
+          <tr><td>平台使用規範</td><td>不受限</td><td>拿 YouTube 影片做付費服務，可能違反服務條款；被限制或下架時 App 就無法運作</td><td class="pick">YouTube 有存續風險</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="equation" aria-label="加入商店抽成後的打平訂閱數">
+      <div class="term"><span class="v">6,000 人</span><span class="k">個案原估算（月費 100 元全數入帳）</span></div>
+      <span class="op">→</span>
+      <div class="term"><span class="v">約 7,100 人</span><span class="k">商店抽成 15%，實收約 85 元</span></div>
+      <span class="op">→</span>
+      <div class="term"><span class="v">約 8,600 人</span><span class="k">商店抽成 30%，實收約 70 元</span></div>
+      <span class="op">vs</span>
+      <div class="term"><span class="v">500 人</span><span class="k">實際訂閱高峰</span></div>
+    </div>
+    <p class="lead">再把人數成長放進來：兩案收入端相同，三年內私有雲多花 1,058,600 元（65.9 萬價差＋兩年租費 40 萬），等於要比 YouTube 方案多創造約 1,059 個訂戶年（平均每年多留住或多吸引約 350 位）才回本；計入商店抽成 15%–30%，門檻約 1,246–1,512 個訂戶年。</p>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>情境（訂戶數假設：第 1→2→3 年）</th><th>YouTube 方案三年淨額</th><th>私有雲三年淨額</th><th>誰比較好</th></tr></thead>
+        <tbody>
+          <tr><td>A 人數相同：兩案都 500→500→500</td><td>+87.5 萬</td><td>−18.4 萬</td><td class="pick">YouTube 贏 105.9 萬</td></tr>
+          <tr><td>B 功能差距發酵：YouTube 500→400→300（痛點未解、退費持續）；私有雲 500→1,000→1,500（背景播放修好，靠既有客群成長）</td><td>+57.5 萬</td><td>+131.6 萬</td><td class="pick">私有雲贏 74.1 萬</td></tr>
+          <tr><td>C 加上行銷獲客：YouTube 500→700→800；私有雲 500→2,000→4,000</td><td>+137.5 萬</td><td>+481.6 萬</td><td class="pick">私有雲贏 344.1 萬</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><b>假設與提醒</b>　年費 1,000 元全額入帳（商店抽成兩案同比例，不影響相對差距）；公司約 600 萬的年開銷兩案相同，不計入；YouTube 方案後續年度維護費個案未提供（以 0 計），私有雲大量用戶的流量變動費也未計，兩者方向相反。訂戶成長幅度是我們的假設，但方向有個案依據：會員最大的抱怨是無法背景播放、12 月起退費增加。整個比較可以濃縮成一個問題——「修好背景播放與數據」每年值不值 350 位訂戶？另外，連情境 C 的 4,000 人對公司整體仍不夠（計入抽成後打平約需 7,100–8,600 人），所以此表只回答兩案哪個較好，不回答公司有沒有救。</p>
+    <div class="grid3">
+      <article class="card">
+        <span class="num">建議 1</span>
+        <h3>做 3 年總持有成本比較</h3>
+        <p>YouTube 方案 3 年約 62.5 萬；雲端方案 128.36 萬加第 2、3 年租用費，約 168.4 萬。再分別加上共同成本與差異成本。</p>
+      </article>
+      <article class="card">
+        <span class="num">建議 2</span>
+        <h3>降低商店抽成</h3>
+        <p>引導用戶在官網訂閱，減少 App 內付費的比例，但要符合各平台的規定。</p>
+      </article>
+      <article class="card">
+        <span class="num">建議 3</span>
+        <h3>先驗證需求再投資</h3>
+        <p>依第八組問題的作法先確認付費意願，確定訂閱數有機會跨過新的門檻，再投入雲端改版。</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 第二組 -->
+  <section class="qa" id="g2" role="tabpanel" aria-labelledby="t-g2" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第二組</div>
+      <p>時大 App 1.0 失敗不只是前端介面難用，內部作業流程也極度缺乏效率。傳統企業首次進行「軟體委外開發」時，最容易忽略哪三個導致專案失敗的管理盲點？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>三個管理盲點：需求、架構、治理</h2>
+    </div>
+    <div class="grid3">
+      <article class="card">
+        <span class="num">盲點 1</span>
+        <h3>需求只看前台</h3>
+        <p>委外時只談 App 畫面與功能，沒有先做 SA/SD 和 As-Is 流程盤點。音樂上架、報表產出這些後台作業根本沒列進需求。</p>
+        <p class="ev">證據：上架要手寫 Code 連結 YouTube、無法批次作業；週報表要系統管理師 1 小時＋企劃 2 小時（圖 2 區塊 A–C）</p>
+      </article>
+      <article class="card">
+        <span class="num">盲點 2</span>
+        <h3>架構決策只看眼前成本</h3>
+        <p>為了省錢用 YouTube 當影音資料庫，只評估了眼前成本與數據取捨（梁姐：「之前有評估過」），沒評估背景播放、平台使用規範這些長期限制，也沒規劃何時換掉它。</p>
+        <p class="ev">證據：2.0 若改雲端幾乎要重寫，費用 128.4 萬，是只修改（62.5 萬）的兩倍（表 4）</p>
+      </article>
+      <article class="card">
+        <span class="num">盲點 3</span>
+        <h3>業主端沒有專案治理</h3>
+        <p>孟其在開發尾聲才加入，只能提介面建議、幫忙測試。沒有需求負責人（PO），沒有分階段交付與使用者測試。</p>
+        <p class="ev">證據：上架後才從會員抱怨與退費要求發現問題（表 1）</p>
+      </article>
+    </div>
+    <p class="note"><b>補充</b>　背後還有一個商業面的盲點：「6,000 人訂閱就能打平」這個假設從來沒有驗證過，請見第十二組的提問。</p>
+  </section>
+
+  <!-- 第三組 -->
+  <section class="qa" id="g3" role="tabpanel" aria-labelledby="t-g3" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第三組</div>
+      <p>個案假設孟其採用 Scrum 後即可順利推動。然而，傳統音樂企劃人員與 IT 工程師在跨部門協作、適應每日站會與頻繁審查（Review）時，常產生溝通落差或組織抗拒，該如何因應？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>先定角色，再降低參與門檻</h2>
+      <p class="lead">這確實是個案著墨較少的地方，我們也把它視為本個案的限制。若實際導入，建議如下。</p>
+    </div>
+    <div class="roles" aria-label="Scrum 角色分工">
+      <div class="role"><span class="r">PRODUCT OWNER</span><span class="who">梁姐</span><span class="meet">排需求優先序、驗收成果；孟其任協調窗口對接廠商</span></div>
+      <div class="role"><span class="r">SCRUM MASTER</span><span class="who">廠商指派</span><span class="meet">主持流程、排除障礙</span></div>
+      <div class="role"><span class="r">DEVELOPERS</span><span class="who">澈見資訊團隊</span><span class="meet">每日站會 15 分鐘（內部）</span></div>
+      <div class="role"><span class="r">STAKEHOLDERS</span><span class="who">健忠老師、小張</span><span class="meet">只需參加雙週 Sprint Review</span></div>
+    </div>
+    <div class="grid2">
+      <article class="card">
+        <span class="num">降低門檻</span>
+        <h3>業主不必天天開會</h3>
+        <p>每日站會是開發團隊內部的會議。業主端主要參加每兩週一次的 Sprint Planning 與 Review，時間成本可以控制。</p>
+      </article>
+      <article class="card">
+        <span class="num">共同語言</span>
+        <h3>用故事和畫面溝通</h3>
+        <p>用「使用者故事」和 To-Be 流程圖（圖 3）取代技術規格。每次 Review 都展示能實際操作的成果，讓企劃人員看得到、摸得到。</p>
+      </article>
+      <article class="card">
+        <span class="num">小步快贏</span>
+        <h3>第一個 Sprint 就解決抱怨</h3>
+        <p>先交付安裝、註冊、付費（故事 A、C、D），直接回應會員最大的痛點，讓團隊親身感受到敏捷的效益。</p>
+      </article>
+      <article class="card">
+        <span class="num">高層支持</span>
+        <h3>給 PO 決策權與時間</h3>
+        <p>由健忠老師正式授權梁姐對需求優先序拍板；孟其專注與廠商的日常協調。若梁姐無法投入，則減輕孟其的音樂統籌工作後由他接任，避免 PO 流於形式。</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 第五組 -->
+  <section class="qa" id="g5" role="tabpanel" aria-labelledby="t-g5" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第五組</div>
+      <p>時大音樂初期的 YouTube 方案是否為適當的技術債？企業應如何評估清償技術債的轉折點？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>借債的方向合理，但沒算清楚利息</h2>
+      <p class="lead">用 Martin Fowler 的技術債象限來看，YouTube 方案同時落在兩格。(技術債，又稱技術負債、設計債或程式碼債，是指在軟體開發或專案執行時，為了搶快上線、趕進度或省成本，而採用短期、妥協的作法，導致未來需要花費更多時間、人力與資源來修復或重構的代價。)</p>
+    </div>
+    <div class="quadwrap">
+      <span class="yl">知不知道在借債</span>
+      <div class="quad">
+        <div class="qcell"><span class="qt">刻意 × 魯莽</span><p>「沒時間做設計，先上再說」</p></div>
+        <div class="qcell hit"><span class="pin">時大：合理的部分</span><span class="qt">刻意 × 審慎</span><p>資本虧光、負債近千萬，用免費又頻寬充足的 YouTube 快速上線，先驗證市場；後台數據掌握不佳是事先評估過、知情接受的取捨（梁姐：「這個問題之前有評估過」，個案 p.49）。</p></div>
+        <div class="qcell"><span class="qt">無意 × 魯莽</span><p>「什麼是分層架構？」</p></div>
+        <div class="qcell hit2"><span class="pin">時大：不當的部分</span><span class="qt">無意 × 審慎</span><p>沒料到的是無法背景播放、受平台使用規範約束，也沒規劃何時還債——借債時只算到一半的利息。</p></div>
+      </div>
+      <div class="xl"><span>魯莽</span><span>審慎</span></div>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>轉折點的判斷標準</th><th>時大的情況</th><th>是否到了</th></tr></thead>
+        <tbody>
+          <tr><td>利息是否超過本金</td><td>報表每週約 3 小時人工作業，上架另需逐首手動處理；功能受限還造成會員流失與退費</td><td class="pick">是</td></tr>
+          <tr><td>是否擋住核心需求</td><td>背景播放（#11）、數據分析（#12）是「必需有」，連同 #5、#10 共 4 項受 YouTube 限制</td><td class="pick">是</td></tr>
+          <tr><td>是否剛好有改版窗口</td><td>2.0 本來就要大改，現在重寫的邊際成本最低，越晚還要改的程式越多</td><td class="pick">是</td></tr>
+          <tr><td>是否有能力支付</td><td>要先確認現金流；撐不住就分段還，先改核心播放程式，數據平台後做</td><td>需確認</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="equation" aria-label="還債的損益估算：一次性價差">
+      <div class="term"><span class="v">65.9 萬</span><span class="k">一次性價差（128.36 − 62.5 萬）</span></div>
+      <span class="op">≈</span>
+      <div class="term"><span class="v">659 位</span><span class="k">訂戶一整年的年費（1,000 元／年，同主簡報附錄試算）</span></div>
+    </div>
+    <div class="equation" aria-label="還債的損益估算：每年租用費">
+      <div class="term"><span class="v">20 萬／年</span><span class="k">雲端租用費</span></div>
+      <span class="op">≈</span>
+      <div class="term"><span class="v">200 位／年</span><span class="k">每年要多留住或多爭取的年費會員</span></div>
+    </div>
+    <p class="verdict"><b>結論</b>　以個案情況來看，還債的轉折點已經到了，這也是教學指引最後建議改用私有雲端的原因。</p>
+  </section>
+
+  <!-- 第八組 -->
+  <section class="qa" id="g8" role="tabpanel" aria-labelledby="t-g8" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第八組</div>
+      <p>時大把訂閱停滯歸因於 App 功能不完善，但要如何確認使用者不續訂是因為操作體驗不好，而不是音樂內容本身不值得持續付費？投入更多開發經費前，應該先做什麼驗證？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>先找出用戶在哪一段離開</h2>
+      <p class="lead">表 1 的抱怨幾乎都是操作問題，但會抱怨的多半是已經付費的人，沒訂閱或默默離開的人看不到。所以不能只靠抱怨下結論，建議分三步驗證。</p>
+    </div>
+    <div class="legend"><span>第一步：建立使用漏斗，看流失集中在哪一段</span><span class="chip ux">多半是操作體驗</span><span class="chip ct">多半是內容不足</span></div>
+    <div class="funnel">
+      <div class="step"><span class="s">安裝</span><span class="chip ux">操作體驗</span></div>
+      <div class="step"><span class="s">註冊</span><span class="chip ux">操作體驗</span></div>
+      <div class="step"><span class="s">付費</span><span class="chip ux">操作體驗</span></div>
+      <div class="step"><span class="s">第一次播放</span><span class="chip ux">操作體驗</span></div>
+      <div class="step"><span class="s">每週持續收聽</span><span class="chip ct">內容</span></div>
+      <div class="step"><span class="s">續訂</span><span class="chip ct">內容</span></div>
+    </div>
+    <p class="cap">付費、播放都順利，卻聽得很少、最後不續訂，就比較可能是曲庫小、更新慢或類型單一。可再看每週播放曲數、完整播完和重複收聽的比例。</p>
+    <div class="grid2">
+      <article class="card">
+        <span class="num">第二步</span>
+        <h3>直接問離開的人</h3>
+        <ul class="clean">
+          <li>針對退訂、退費、下載後沒付費的人做問卷和深度訪談。</li>
+          <li>把原因分成「用不順」「不想聽」「太貴」「沒需要」。</li>
+          <li>比較有沒有遇過安裝或付費錯誤的用戶，兩群的續訂率差距大，代表操作體驗是主因。</li>
+        </ul>
+      </article>
+      <article class="card">
+        <span class="num">第三步</span>
+        <h3>先做低成本實驗</h3>
+        <ul class="clean">
+          <li>先小修安裝、付費當機這類問題，觀察 30 天續訂率有沒有回升。</li>
+          <li>歌曲其實早已上架大平台、權利金幾乎是零（個案 pp.46–47），既有曲目的後台點播數與聽眾輪廓就是現成的低成本證據，先去撈這份數據；要再測的是主題歌單、頻道會員這類經營方式，不是再上架一次。</li>
+        </ul>
+      </article>
+    </div>
+    <p class="verdict"><b>先訂好判斷標準</b>　例如「小修後續訂率提升 10 個百分點以上，才進行 128 萬的雲端改版」。這樣可以避免花大錢把 App 做好用之後，才發現大家其實不想為這些音樂付費。</p>
+  </section>
+
+  <!-- 第九組 -->
+  <section class="qa" id="g9" role="tabpanel" aria-labelledby="t-g9" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第九組</div>
+      <p>需求變動頻繁且時程緊迫時，該採用瀑布式開發還是 Scrum？導入 Scrum 有哪些潛在挑戰與應對建議？企業是否應全面導入 Scrum 轉型？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>這個專案用 Scrum，但公司不必全面轉型</h2>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>專案特性（依圖 4 判斷）</th><th>瀑布式</th><th>Scrum</th><th>適合</th></tr></thead>
+        <tbody>
+          <tr><td>需求大致明確，但沒做完整 SA/SD</td><td>規格不完整，後續頻繁變更</td><td>邊做邊確認需求</td><td class="pick">Scrum</td></tr>
+          <tr><td>三個月內必須上線</td><td>最後才一次交付，風險集中</td><td>每兩週交付可用功能</td><td class="pick">Scrum</td></tr>
+          <tr><td>功能必須符合使用者、不容出錯</td><td>到最後才知道做對沒有</td><td>每次 Review 都能修正</td><td class="pick">Scrum</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>潛在挑戰</th><th>應對建議</th></tr></thead>
+        <tbody>
+          <tr><td>委外合約常是固定範圍、固定價格、固定時程，和敏捷「範圍可調」的本質矛盾</td><td>改成按 Sprint 驗收付款，並設總預算上限</td></tr>
+          <tr><td>孟其業務繁忙，難以承擔 PO 的時間投入</td><td>由梁姐擔任 PO，孟其任協調窗口，並安排基本的 Scrum 培訓</td></tr>
+          <tr><td>小公司沒有敏捷經驗，故事點和優先序容易失準</td><td>用 MoSCoW 先鎖定「必需有」</td></tr>
+          <tr><td>串流平台沒先定案，後面的功能會反覆修改</td><td>先確定雲端架構，再開始衝刺</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="verdict"><b>是否全面轉型？</b>　時大是小型音樂公司，建議在<b>專案層級</b>導入即可。等公司開始長期迭代 App、或自建開發團隊時，再逐步擴大到內容企劃等部門。</p>
+  </section>
+
+  <!-- 第十一組 -->
+  <section class="qa" id="g11" role="tabpanel" aria-labelledby="t-g11" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第十一組</div>
+      <p>研究者如何透過訪談、次級產業數據與內部系統文件的交叉比對，落實質性研究的「三角檢證」？此作法如何提升研究的「可信度」與「可確認性」？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>三類資料可以這樣互相印證</h2>
+      <p class="lead">先說明限制：本文以教學個案形式發表，沒有獨立的研究方法章節，也沒有明確交代三角檢證的程序。以下是從個案內容整理出來的作法。</p>
+    </div>
+    <div class="tri" role="img" aria-label="三角檢證圖：訪談、內部文件、次級資料三者兩兩比對">
+      <svg viewBox="0 0 720 400" xmlns="http://www.w3.org/2000/svg">
+        <line class="edge" x1="360" y1="78" x2="120" y2="318"/>
+        <line class="edge" x1="360" y1="78" x2="600" y2="318"/>
+        <line class="edge" x1="120" y1="318" x2="600" y2="318"/>
+        <rect class="node" x="250" y="22" width="220" height="70" rx="10"/>
+        <text class="nt" x="360" y="52" text-anchor="middle">訪談</text>
+        <text class="ns" x="360" y="74" text-anchor="middle">總經理、企劃總監、PM、系統管理師、廠商</text>
+        <rect class="node" x="20" y="290" width="200" height="70" rx="10"/>
+        <text class="nt" x="120" y="320" text-anchor="middle">內部文件</text>
+        <text class="ns" x="120" y="342" text-anchor="middle">會員意見、訂閱統計、報價單</text>
+        <rect class="node" x="500" y="290" width="200" height="70" rx="10"/>
+        <text class="nt" x="600" y="320" text-anchor="middle">次級資料</text>
+        <text class="ns" x="600" y="342" text-anchor="middle">IFPI 全球音樂報告</text>
+        <text class="et" x="150" y="170">「會員抱怨多」↔ 表 1 意見彙整</text>
+        <text class="et" x="150" y="190">「流程繁瑣」↔ As-Is 流程圖、工時</text>
+        <text class="et" x="430" y="170">「CD 衰退、串流崛起」</text>
+        <text class="et" x="430" y="190">↔ 2017 年串流營收超越實體</text>
+        <text class="et" x="360" y="386" text-anchor="middle">訂閱統計 200 → 500 → 停滯 ↔ 產業訂閱價格（月費 149 元）</text>
+        <text class="center" x="360" y="248" text-anchor="middle">三角檢證</text>
+      </svg>
+    </div>
+    <div class="grid2">
+      <article class="card">
+        <span class="num">CREDIBILITY</span>
+        <h3>可信度</h3>
+        <ul class="clean">
+          <li>多個來源的說法一致，可以降低單一受訪者的記憶偏誤或立場偏誤。</li>
+          <li>五位受訪者對同一事件互相比對，三位作者也構成研究者三角。</li>
+          <li>建議補上「受訪者檢核」，請個案主角確認內容。</li>
+        </ul>
+      </article>
+      <article class="card">
+        <span class="num">CONFIRMABILITY</span>
+        <h3>可確認性</h3>
+        <ul class="clean">
+          <li>保留稽核軌跡：訪談逐字稿、文件清單、資料來源對照表。</li>
+          <li>讓其他人能追溯每個結論的出處。</li>
+          <li>說明研究者和個案公司的關係，降低主觀詮釋的影響。</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <!-- 第十二組 -->
+  <section class="qa" id="g12" role="tabpanel" aria-labelledby="t-g12">
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第十二組</div>
+      <p>時大把歌上架到現成串流平台，權利金幾乎是零，代表可能根本沒什麼人聽。既然大平台上都沒人聽，為什麼經營團隊會覺得花上百萬開發一個只有自家心靈音樂的 App，就能找到 6,000 個每年付 1,000 元的會員？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>這正是當初決策最大的漏洞</h2>
+      <p class="lead">個案第一題就是希望學生反思這一點。先看實際數字。</p>
+    </div>
+    <figure class="chart" style="margin:0">
+      <h3>訂閱人數與損益兩平目標</h3>
+      <div class="bars">
+        <span class="lbl">2018/10</span><div class="track"><div class="bar" style="width:3.33%"><span class="val">200 人</span></div></div>
+        <span class="lbl">2018/11</span><div class="track"><div class="bar" style="width:8.33%"><span class="val">500 人（目標的 8%）</span></div></div>
+        <span class="lbl">2018/12 起</span><div class="track"><div class="bar" style="width:8.33%;opacity:.45"><span class="val">停滯，開始有退費</span></div></div>
+        <span class="lbl">打平目標</span><div class="track"><div class="bar target" style="width:100%"><span class="val">6,000 人</span></div></div>
+      </div>
+      <div class="axis" aria-hidden="true"><span>0</span><span>2,000</span><span>4,000</span><span>6,000</span></div>
+      <figcaption class="cap">資料來源：個案本文頁 47。12 月以後的確切人數個案沒有提供，以 500 人示意。</figcaption>
+    </figure>
+    <div class="grid2">
+      <article class="card">
+        <span class="num">團隊當時的推論</span>
+        <h3>為什麼覺得做得到</h3>
+        <ul class="clean">
+          <li>前兩張專輯都賣超過 6,000 張，所以認為有足夠的既有粉絲。</li>
+          <li>把問題歸因於曝光不足：歌曲被大平台的海量曲目淹沒，不代表沒人喜歡。</li>
+          <li>大平台每次播放的分潤極低；自有訂閱月費 100 元，單位收入高得多。</li>
+        </ul>
+      </article>
+      <article class="card">
+        <span class="num">決策的問題</span>
+        <h3>為什麼這個推論站不住</h3>
+        <ul class="clean">
+          <li>買 CD 是一次性消費，訂閱是持續付費，兩者的轉換率不能直接類推。</li>
+          <li>單一類型的曲庫，很難和提供全曲庫的 Spotify、KKBOX 競爭。</li>
+          <li>在負債近千萬的危機下「放手一搏」，有過度樂觀和確認偏誤的成分。</li>
+        </ul>
+      </article>
+    </div>
+    <p class="note"><b>外部旁證（個案沒提，2020 年資料）</b>　福智桃園分苑的網站曾號召下載 Star Music 並訂閱付費會員，理由是「支持師長的讚頌事業」。這說明買專輯、訂 App 的主力很可能是出於認同而付費的支持型粉絲，不是一般串流聽眾——正好同時解釋「專輯賣得掉」和「大平台上沒人點播」：粉絲買的是支持，不靠串流聽歌。資料晚於個案時點，只能當旁證（詳見主簡報第 3 頁）。</p>
+    <p class="verdict"><b>我們的建議</b>　先用低成本方式驗證需求，例如預購、群眾募資、會員制贊助，或把音樂授權給瑜伽、冥想、療癒場所（B2B）。確認有人願意付費，再投入大筆開發。這也表示 2.0 改版不能只修 App 功能，還要重新檢視需求面是否成立。</p>
+  </section>
+
+  <!-- 第七組 -->
+  <section class="qa" id="g7" role="tabpanel" aria-labelledby="t-g7" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第七組</div>
+      <p>時大已虧掉資本額、負債近千萬。投入近 130 萬改用私有雲端雖解決背景播放，但「缺乏知名藝人與龐大曲庫」的內容劣勢沒有改變。時大該自建高成本串流平台，還是有其他輕資產的轉型路徑，例如實體心靈課程、Podcast 或社群訂閱制？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>先走輕資產路線驗證，再決定要不要做 App</h2>
+      <p class="lead">以目前的財務狀況，不建議一開始就押注自建串流平台。心靈音樂的價值在體驗與陪伴，不在曲庫大小，比較適合用社群、課程和場域來賺錢。</p>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>轉型路徑</th><th>初期投入</th><th>要靠大曲庫嗎</th><th>和「淨化人心」定位的契合</th></tr></thead>
+        <tbody>
+          <tr><td>自建串流 App（私有雲端）</td><td>高，首年約 128 萬，之後每年租用費</td><td>要，得和全曲庫平台比</td><td>中</td></tr>
+          <tr><td>大平台主題歌單（KKBOX、Spotify、YouTube）</td><td>低</td><td>不必</td><td>中，主要用來曝光導流</td></tr>
+          <tr><td>社群訂閱制（現成會員平台、LINE 官方帳號）</td><td>低，幾乎不用開發</td><td>不必，賣獨家內容與互動</td><td class="pick">高</td></tr>
+          <tr><td>實體與線上心靈課程（冥想、音樂療癒）</td><td>中低</td><td>不必</td><td class="pick">高</td></tr>
+          <tr><td>Podcast</td><td>低</td><td>不必</td><td>高，建立信任、可接贊助；但受限於個案時點（見下方時空補充）</td></tr>
+          <tr><td>B2B 授權（瑜伽教室、醫療院所、長照、飯店）</td><td>低</td><td>不必</td><td>高，收入較穩定</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><b>時空背景補充</b>　Podcast 放在個案的時點（2017 年決策、2018 年底檢討）其實不可行：台灣本土的託管與變現平台 SoundOn、Firstory 要到 2019 年才成立，聽眾規模與廣告、贊助、付費訂閱等機制更要到 2019–2020 年（俗稱台灣 Podcast 元年）才成形，當時經營幾乎沒有觸及也沒有收入；而且在 Podcast 中播放音樂有授權限制，自有專輯可播，外部曲目的授權複雜。因此表中的 Podcast 是以今日眼光的補充（後見之明）；若限定個案當時已成熟的管道，對應的是 PressPlay（2016 年上線，2017 年 3 月已有 144 組創作者開訂閱）、LINE 官方帳號、自家 YouTube 頻道與實體課程。</p>
+    <div class="grid3">
+      <article class="card">
+        <span class="num">第一階段（約 6 個月）</span>
+        <h3>輕資產驗證</h3>
+        <p>大平台歌單負責曝光，再導到社群訂閱和課程，看有多少人真的付費；Podcast 要到 2019 年後才具備條件（見上方補充）。</p>
+      </article>
+      <article class="card">
+        <span class="num">檢查點</span>
+        <h3>付費會員達到門檻</h3>
+        <p>例如累積 1,000 位以上付費會員（數字可再討論），代表需求已經被驗證。</p>
+      </article>
+      <article class="card">
+        <span class="num">第二階段</span>
+        <h3>再投資自有 App</h3>
+        <p>這時 App 是服務既有會員的工具，而不是用來找會員的賭注。</p>
+      </article>
+    </div>
+    <p class="note"><b>個案的限制</b>　教學指引把「開發 App」當成既定方向，只討論怎麼做，比較少討論要不要做。與我們主簡報的關係：個案第二題限定在兩案中擇一，在那個前提下我們選私有雲；本題跳出這個前提，先驗證需求，再決定投入規模，兩者並不衝突。</p>
+  </section>
+
+  <!-- 第六組 -->
+  <section class="qa" id="g6" role="tabpanel" aria-labelledby="t-g6" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第六組</div>
+      <p>如果 App 準時上線、功能通過驗收，但會員續訂率與營收沒有改善，這個轉型專案算成功嗎？公司應如何設定成功指標？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>只算專案成功，不算轉型成功</h2>
+    </div>
+    <div class="grid2">
+      <article class="card">
+        <span class="num">OUTPUT</span>
+        <h3>專案成功</h3>
+        <p>看時程、範圍、預算。例如三個月內完成 14 項使用者故事（含全部 12 項「必需有」），而且沒有超支。</p>
+      </article>
+      <article class="card">
+        <span class="num">OUTCOME</span>
+        <h3>轉型成功</h3>
+        <p>看續訂率、訂閱數、營收。時大做 App 是為了靠訂閱讓公司活下去，準時上線但營收沒改善，代表事情做對了，成果卻沒有出來。</p>
+      </article>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>層次</th><th>指標</th><th>時大的基準或目標</th></tr></thead>
+        <tbody>
+          <tr><td>1. 專案產出</td><td>準時上線、「必需有」完成率、預算達成率、重大缺陷數</td><td>3 個月內完成 14 項使用者故事（含全部 12 項「必需有」）</td></tr>
+          <tr><td>2. 使用體驗</td><td>安裝成功率、付費成功率、當機率、App 商店評分</td><td>對應表 1 的安裝失敗、付費當機抱怨</td></tr>
+          <tr><td>3. 會員行為</td><td>月活躍人數、每週收聽時數、30／90 天續訂率、退費率</td><td>12 月起停滯、退費要求增加</td></tr>
+          <tr><td>4. 財務成果</td><td>付費訂閱數、每月經常性收入、取得會員成本、會員終身價值</td><td>目前約 500 人；打平需 6,000 人，計入商店抽成約 7,100～8,600 人</td></tr>
+          <tr><td>5. 營運效率</td><td>新曲上架時間、報表產出時間</td><td>報表由每週 3 小時人工作業改為自動產出</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="verdict"><b>設定方式</b>　先建立基準值，再訂有期限的目標，例如上線 3 個月內的 90 天續訂率、6 個月內的訂閱數（實際數字依公司財務決定）。同時事先訂好停損點：半年內會員指標沒有改善，就重新檢討是否繼續投資 App，或改走第七組問題提到的輕資產路線。</p>
+  </section>
+
+  <!-- 第四組 -->
+  <section class="qa" id="g4" role="tabpanel" aria-labelledby="t-g4" hidden>
+    <div class="question">
+      <div class="qtag"><span>QUESTION</span>第四組</div>
+      <p>時大把會員流失歸因於 App 不好用，但真正的原因有沒有可能是音樂內容不夠吸引人？如果要研究會員流失的原因，應該怎麼設計研究，才能確認哪個因素的影響比較大？</p>
+    </div>
+    <div class="answer-head">
+      <span class="label">ANSWER</span>
+      <h2>用解釋性循序混合研究法比較兩個因素</h2>
+      <p class="lead">這題和第八組相近。第八組的回答著重實務上怎麼驗證，這裡從研究設計的角度回答。</p>
+    </div>
+    <div class="grid2">
+      <article class="card">
+        <span class="num">研究假設</span>
+        <h3>兩個競爭解釋</h3>
+        <ul class="clean">
+          <li>H1：操作體驗越差（當機、付費失敗、無法背景播放），流失機率越高。</li>
+          <li>H2：內容吸引力越低（收聽量少、新曲少、曲風不合），流失機率越高。</li>
+        </ul>
+      </article>
+      <article class="card">
+        <span class="num">變數衡量</span>
+        <h3>依變數與自變數</h3>
+        <ul class="clean">
+          <li>依變數：30／90 天內是否退訂，或會員存活時間。</li>
+          <li>操作體驗：後台的當機、錯誤、付費失敗次數；問卷可用系統易用性量表（SUS）。</li>
+          <li>內容吸引力：每週收聽曲數、完整播完比例、重複收聽比例、內容滿意度。</li>
+          <li>控制變數：加入時間、月繳或年繳、手機系統、年齡。</li>
+        </ul>
+      </article>
+    </div>
+    <div class="grid3">
+      <article class="card">
+        <span class="num">階段 1 · 量化</span>
+        <h3>迴歸或存活分析</h3>
+        <p>用後台紀錄和問卷資料做羅吉斯迴歸或存活分析，比較兩組變數的標準化係數，或各自加入模型後"決定係數"增加多少。</p>
+      </article>
+      <article class="card">
+        <span class="num">階段 2 · 實驗</span>
+        <h3>隨機分組</h3>
+        <p>一組先收到修好操作問題的版本，一組先收到新曲與個人化歌單，比較兩組續訂率，最能確認因果。</p>
+      </article>
+      <article class="card">
+        <span class="num">階段 3 · 質性</span>
+        <h3>退訂會員訪談</h3>
+        <p>解釋數字背後的原因，例如「不是不好用，而是聽完就沒新歌」。</p>
+      </article>
+    </div>
+    <p class="note"><b>注意</b>　目前用 YouTube，後台數據不完整，要先補強資料蒐集或用問卷補足。樣本只有數百人，統計檢定力有限，結論要保守。另外，兩個因素可能互相影響（不好用就聽得少），分析時要注意交互作用。</p>
+  </section>
+
+  <footer>
+    <span>第十組 · 研究方法課堂報告</span>
+    <span>鍵盤 <span class="kbd">←</span> <span class="kbd">→</span> 切換題目</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  var ids = tabs.map(function (t) { return t.getAttribute("data-id"); });
+  var pos = document.getElementById("pos");
+  var curcat = document.getElementById("curcat");
+  var cats = Array.prototype.slice.call(document.querySelectorAll(".cat"));
+  var cur = 0;
+  var nav = document.querySelector("nav.tabs");
+  function show(i, push) {
+    cur = (i + ids.length) % ids.length;
+    ids.forEach(function (id, k) {
+      var sec = document.getElementById(id);
+      sec.hidden = k !== cur;
+      sec.style.display = k === cur ? "" : "none";
+    });
+    if (push && nav.getBoundingClientRect().top < 0) {
+      nav.scrollIntoView({ block: "start" });
+    }
+    tabs.forEach(function (t, k) {
+      t.setAttribute("aria-selected", k === cur ? "true" : "false");
+      t.tabIndex = k === cur ? 0 : -1;
+    });
+    pos.textContent = (cur + 1) + " / " + ids.length;
+    var catEl = tabs[cur].closest(".cat");
+    cats.forEach(function (c) { c.classList.toggle("on", c === catEl); });
+    if (catEl) curcat.textContent = catEl.querySelector(".catname").textContent;
+    if (push && location.hash !== "#" + ids[cur]) {
+      try { history.replaceState(null, "", "#" + ids[cur]); } catch (e) { location.hash = ids[cur]; }
+    }
+  }
+  function fromHash() {
+    var h = (location.hash || "").replace("#", "");
+    var i = ids.indexOf(h);
+    show(i >= 0 ? i : 0, false);
+  }
+  function onHashChange() {
+    var i = ids.indexOf((location.hash || "").replace("#", ""));
+    if (i >= 0 && i !== cur) show(i, false);
+  }
+  tabs.forEach(function (t, k) { t.addEventListener("click", function () { show(k, true); }); });
+  document.getElementById("prev").addEventListener("click", function () { show(cur - 1, true); });
+  document.getElementById("next").addEventListener("click", function () { show(cur + 1, true); });
+  document.addEventListener("keydown", function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === "ArrowRight" || e.key === "PageDown") { show(cur + 1, true); e.preventDefault(); }
+    if (e.key === "ArrowLeft" || e.key === "PageUp") { show(cur - 1, true); e.preventDefault(); }
+  });
+  window.addEventListener("hashchange", onHashChange);
+  fromHash();
+})();
+</script>
